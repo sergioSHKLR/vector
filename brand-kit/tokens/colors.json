@@ -1,5 +1,5 @@
 {
- "_note": "SHKLR brand kit final (approved 19 Nov 2026). plate = icon/tile background = app surface it was sampled from; ink/muted = text on that plate; glyph = icon stroke/fill colours with WCAG contrast vs plate.",
+ "_note": "SHKLR brand kit rev 4 (22 Nov 2026; rev 3 approved 19 Nov 2026). plate = icon/tile background = app surface it was sampled from; ink/muted = text on that plate; glyph = icon stroke/fill colours with WCAG contrast vs plate.",
  "apps": {
   "vector": {
    "name": "VECTOR",
@@ -31,27 +31,27 @@
      ]
     },
     "dark": {
-     "plate": "#0d1014",
-     "source": "div#folio-stage background-color, dark",
+     "plate": "#666666",
+     "source": "icon plate grey #666666 (Chief rev 4, was #0d1014 = live dark page); dark app/theme background stays #0d1014",
      "ink": "#f2f2f2",
-     "muted": "#a2a3a4",
-     "ink_contrast": 17.03,
-     "muted_contrast": 7.55,
+     "muted": "#e4e4e4",
+     "ink_contrast": 5.13,
+     "muted_contrast": 4.52,
      "glyph": [
       {
        "role": "curve + end nodes",
        "hex": "#f2f2f2",
-       "contrast": 17.03
+       "contrast": 5.13
       },
       {
        "role": "detail",
        "hex": "#ffffff",
-       "contrast": 19.07
+       "contrast": 5.74
       },
       {
        "role": "centre node ring",
        "hex": "#6aa84f",
-       "contrast": 6.65
+       "contrast": 2.0
       }
      ]
     }
