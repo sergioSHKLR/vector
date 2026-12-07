@@ -4086,28 +4086,32 @@
     function setPngDpi(blob, dpi) {
       return blob.arrayBuffer().then((buf) => {
         const bytes = new Uint8Array(buf);
-        if (bytes.length < 8 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) {
+        if (bytes.length < 33 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) {
           return blob;
         }
         const ppm = Math.round(dpi / 0.0254);
+        const physData = new Uint8Array(13);
+        physData[0] = 0x70; physData[1] = 0x48; physData[2] = 0x59; physData[3] = 0x73;
+        physData[4] = (ppm >> 24) & 0xff;
+        physData[5] = (ppm >> 16) & 0xff;
+        physData[6] = (ppm >> 8) & 0xff;
+        physData[7] = ppm & 0xff;
+        physData[8] = physData[4]; physData[9] = physData[5]; physData[10] = physData[6]; physData[11] = physData[7];
+        physData[12] = 1;
+        const crc = crc32(physData);
         const phys = new Uint8Array(21);
         phys[0] = 0; phys[1] = 0; phys[2] = 0; phys[3] = 9;
-        phys[4] = 0x70; phys[5] = 0x48; phys[6] = 0x59; phys[7] = 0x73;
-        phys[8] = (ppm >> 24) & 0xff;
-        phys[9] = (ppm >> 16) & 0xff;
-        phys[10] = (ppm >> 8) & 0xff;
-        phys[11] = ppm & 0xff;
-        phys[12] = phys[8]; phys[13] = phys[9]; phys[14] = phys[10]; phys[15] = phys[11];
-        phys[16] = 1;
-        const crc = crc32(phys.subarray(4, 17));
+        phys.set(physData, 4);
         phys[17] = (crc >> 24) & 0xff;
         phys[18] = (crc >> 16) & 0xff;
         phys[19] = (crc >> 8) & 0xff;
         phys[20] = crc & 0xff;
 
         let pos = 8;
-        const len = (bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3];
+        const len = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
         pos += 12 + len;
+        if (pos > bytes.length) return blob;
+
         const out = new Uint8Array(bytes.length + 21);
         out.set(bytes.subarray(0, pos), 0);
         out.set(phys, pos);
