@@ -3,7 +3,7 @@
   "use strict";
 
   const KEY = "folio.v1";
-  const VERSION = "1.23";
+  const VERSION = "1.24";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -4408,7 +4408,12 @@
     }
 
     function readPaint(el) {
-      let fill = resolveColor(inheritedPaint(el, "fill")); if (fill == null || fill === "none") { const g = el.closest("g"); if (g) fill = resolveColor(g.getAttribute("fill")) || fill; }
+      let fill = resolveColor(inheritedPaint(el, "fill"));
+      // Only inherit group fill when the element has no fill attribute of its own (do not override explicit fill="none")
+      if (fill == null && !el.hasAttribute("fill") && !(el.getAttribute("style") || "").includes("fill:")) {
+        const g = el.closest("g");
+        if (g && g.hasAttribute("fill")) fill = resolveColor(g.getAttribute("fill"));
+      }
       let stroke = resolveColor(inheritedPaint(el, "stroke"));
       if (fill == null) fill = "#000000";
       if (stroke == null) stroke = "none";
