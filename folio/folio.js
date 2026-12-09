@@ -3,7 +3,7 @@
   "use strict";
 
   const KEY = "folio.v1";
-  const VERSION = "1.25";
+  const VERSION = "1.26";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -5225,10 +5225,7 @@
           for (const a of ring) {
             a.x += dx;
             a.y += dy;
-            a.inX += dx;
-            a.inY += dy;
-            a.outX += dx;
-            a.outY += dy;
+            // inX/inY/outX/outY are relative offsets — do not translate them
           }
         }
       } else if (shape.type === "group") {
