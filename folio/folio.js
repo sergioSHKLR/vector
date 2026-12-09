@@ -3,7 +3,7 @@
   "use strict";
 
   const KEY = "folio.v1";
-  const VERSION = "1.20";
+  const VERSION = "1.21";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -1180,6 +1180,7 @@
                 <div class="menu-pop" id="menu-file" hidden>
                   ${mb('id="btn-new"', "file", "New")}
                   ${mb('id="btn-open"', "folder", "Open")}
+                  ${mb('id="btn-import-svgs"', "folder", "Import SVGs")}
                   <div class="menu-sep"></div>
                   ${mb('data-cmd="png"', "image", "Import image")}
                   ${mb('id="btn-svg"', "download", "Download as SVG")}
@@ -1534,6 +1535,7 @@
           <span class="spacer"></span>
         </footer>
         <input id="file-open" type="file" accept=".svg,.json,image/svg+xml,application/json" hidden />
+        <input id="file-import-svgs" type="file" accept=".svg,image/svg+xml" multiple hidden />
         <input id="file-png" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" hidden />`;
     }
 
@@ -5173,6 +5175,100 @@
       $("file-open").click();
     }
 
+    function translateShape(shape, dx, dy) {
+      if (!shape) return;
+      if (shape.type === "rect" || shape.type === "ellipse" || shape.type === "image" || shape.type === "text") {
+        shape.x = (shape.x || 0) + dx;
+        shape.y = (shape.y || 0) + dy;
+      } else if (shape.type === "line") {
+        shape.x1 = (shape.x1 || 0) + dx;
+        shape.y1 = (shape.y1 || 0) + dy;
+        shape.x2 = (shape.x2 || 0) + dx;
+        shape.y2 = (shape.y2 || 0) + dy;
+      } else if (shape.type === "path") {
+        for (const ring of shape.rings || []) {
+          for (const a of ring) {
+            a.x += dx;
+            a.y += dy;
+            a.inX += dx;
+            a.inY += dy;
+            a.outX += dx;
+            a.outY += dy;
+          }
+        }
+      } else if (shape.type === "group") {
+        for (const child of shape.children || []) translateShape(child, dx, dy);
+      }
+    }
+
+    async function importMultipleSvgs() {
+      try {
+        if (root.showOpenFilePicker) {
+          const handles = await root.showOpenFilePicker({
+            multiple: true,
+            types: [{
+              description: "SVG files",
+              accept: { "image/svg+xml": [".svg"] },
+            }],
+          });
+          const files = await Promise.all(handles.map((h) => h.getFile()));
+          await appendSvgs(files);
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+      $("file-import-svgs").click();
+    }
+
+    async function appendSvgs(files) {
+      if (!files.length) return;
+      const before = JSON.stringify(doc);
+      let offsetX = 40;
+      let maxY = 0;
+      // place to the right of existing content if any
+      if (doc.shapes.length) {
+        let maxX = 0;
+        for (const s of doc.shapes) {
+          // rough estimate
+          if (s.x != null) maxX = Math.max(maxX, s.x + (s.w || 0));
+          if (s.x1 != null) maxX = Math.max(maxX, s.x1, s.x2 || 0);
+        }
+        offsetX = maxX + 40;
+      }
+      const gap = 30;
+      let added = 0;
+      for (const file of files) {
+        if (!/\.svg$/i.test(file.name)) continue;
+        try {
+          const text = await file.text();
+          const xmlDoc = new DOMParser().parseFromString(text, "image/svg+xml");
+          if (xmlDoc.querySelector("parsererror")) continue;
+          const imported = await importSvg(xmlDoc);
+          if (!imported.shapes.length) continue;
+          const w = imported.width || 200;
+          for (const s of imported.shapes) {
+            s.id = "s" + doc.nextId++;
+            translateShape(s, offsetX, 0);
+            doc.shapes.push(s);
+          }
+          offsetX += w + gap;
+          added++;
+        } catch (err) {
+          /* skip bad file */
+        }
+      }
+      if (added) {
+        pushHist(before);
+        paint();
+        syncInspector();
+        fitSoon();
+        setStatus("Imported " + added + " SVG" + (added > 1 ? "s" : ""));
+      } else {
+        setStatus("No valid SVGs found");
+      }
+    }
+
     function inOpenGroup(id) {
       if (!editingGroup) return false;
       if (id === editingGroup) return true;
@@ -6409,6 +6505,7 @@
       else if (id === "btn-ungroup") ungroupSelected();
       else if (id === "btn-new") newDoc();
       else if (id === "btn-open") openFile();
+      else if (id === "btn-import-svgs") importMultipleSvgs();
       else if (id === "btn-png") importPng();
       else if (id === "btn-svg") saveSVG();
       else if (id === "btn-json") saveJSON();
@@ -6481,6 +6578,16 @@
         loadText(await file.text(), file.name);
       } catch (err) {
         setStatus(err && err.message ? err.message : "Could not open that file");
+      }
+    });
+    $("file-import-svgs").addEventListener("change", async (e) => {
+      const files = e.target.files ? Array.from(e.target.files) : [];
+      e.target.value = "";
+      if (!files.length) return;
+      try {
+        await appendSvgs(files);
+      } catch (err) {
+        setStatus(err && err.message ? err.message : "Could not import SVGs");
       }
     });
     $("file-png").addEventListener("change", async (e) => {
