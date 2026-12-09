@@ -3,7 +3,7 @@
   "use strict";
 
   const KEY = "folio.v1";
-  const VERSION = "1.24";
+  const VERSION = "1.25";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -4465,7 +4465,9 @@
         if (el.closest("defs, clipPath, mask, pattern, symbol, marker, linearGradient, radialGradient")) continue;
         if (hiddenPaint(el)) continue;
         const paint = readPaint(el);
-        const filled = paint.fill !== "none" && paint.fillOpacity > 0.001 && paint.opacity > 0.001;
+        // Explicit fill="none" on the element itself always wins over group inheritance
+        const explicitNone = (el.getAttribute("fill") || "").trim().toLowerCase() === "none";
+        const filled = !explicitNone && paint.fill !== "none" && paint.fillOpacity > 0.001 && paint.opacity > 0.001;
         const stroked = paint.stroke !== "none" && paint.strokeWidth > 0.001 && paint.strokeOpacity > 0.001 && paint.opacity > 0.001;
         const tag = el.localName;
         if (tag !== "image" && !filled && !stroked) continue;
@@ -4487,7 +4489,7 @@
           const wAttr = el.getAttribute("width");
           const hAttr = el.getAttribute("height");
           if (wAttr === "100%" || hAttr === "100%") {
-            if (filled && shape.opacity > 0.9) next.background = paint.fill;
+            if (filled && shape.opacity > 0.9 && paint.fill !== "#000000") next.background = paint.fill;
             continue;
           }
           const w = num(wAttr, 0);
@@ -4496,7 +4498,7 @@
           const frame = placedFrame(m, num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0), w, h);
           const flat = frame.rotation < 0.5 || frame.rotation > 359.5;
           if (flat && !frame.flipV && frame.w >= next.width - 1 && frame.h >= next.height - 1 && Math.abs(frame.x) < 1 && Math.abs(frame.y) < 1 && filled && shape.opacity > 0.9) {
-            next.background = paint.fill;
+            if (paint.fill !== "#000000") next.background = paint.fill;
             continue;
           }
           shape.type = "rect";
@@ -4547,7 +4549,10 @@
             shape.rings = allClosed.map((ring) => mapAnchors(ring.anchors, m));
             shape.closed = true;
             shape.fillRule = paint.fillRule === "evenodd" ? "evenodd" : "nonzero";
-            next.shapes.push(shape);
+            // Skip huge covering shapes that would paint the whole canvas black
+            const bb = bounds(shape.rings.flatMap(r => r));
+            const covers = bb.maxX - bb.minX > next.width * 0.9 && bb.maxY - bb.minY > next.height * 0.9;
+            if (!covers) next.shapes.push(shape);
           }
           stillOpen.forEach((ring, idx) => {
             const path = allClosed.length || idx ? { ...shape, id: "s" + next.nextId++ } : shape;
