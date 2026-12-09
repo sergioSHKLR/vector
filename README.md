@@ -8,7 +8,7 @@ VECTOR (formerly Gdrew) is a local-first vector drawing tool: pen paths, node ed
 
 **Live:** https://sergioshklr.github.io/vector/
 
-**v1.21** (9 Dec 2026): multi-SVG import — File > Import SVGs appends multiple SVGs side-by-side to the current canvas.
+**v1.22** (9 Dec 2026): multi-SVG import — File > Import SVGs appends multiple SVGs side-by-side to the current canvas.
 
 Recovered from `gdrew.grok.me` (v1.15) on Nov 17, 2026, after the grok.me dashboard that owned the app disappeared.
 

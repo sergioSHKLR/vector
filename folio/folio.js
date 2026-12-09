@@ -3,7 +3,7 @@
   "use strict";
 
   const KEY = "folio.v1";
-  const VERSION = "1.21";
+  const VERSION = "1.22";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -4279,9 +4279,10 @@
         if (node.localName === "svg") break;
       }
       let m = [1, 0, 0, 1, 0, 0];
+      // Apply from outermost (svg) to innermost so parent transforms affect children
       for (let i = chain.length - 1; i >= 0; i--) {
         const text = chain[i].getAttribute && chain[i].getAttribute("transform");
-        if (text) m = multiplyMatrix(m, parseTransform(text));
+        if (text) m = multiplyMatrix(parseTransform(text), m);
       }
       if (vx || vy) m = multiplyMatrix([1, 0, 0, 1, -vx, -vy], m);
       return m;
@@ -4392,16 +4393,30 @@
       });
     }
 
+
+    function resolveColor(value) {
+      if (value == null || value === "" || value === "none" || value === "transparent") return value;
+      const s = String(value).trim().toLowerCase();
+      if (s.startsWith("#")) return s.length === 4 ? "#" + s[1]+s[1]+s[2]+s[2]+s[3]+s[3] : s;
+      const rgb = s.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
+      if (rgb) {
+        const hex = n => ("0" + parseInt(n,10).toString(16)).slice(-2);
+        return "#" + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3]);
+      }
+      const named = { red:"#ff0000", green:"#008000", blue:"#0000ff", black:"#000000", white:"#ffffff", yellow:"#ffff00", orange:"#ffa500", purple:"#800080", gray:"#808080", grey:"#808080", pink:"#ffc0cb", cyan:"#00ffff", magenta:"#ff00ff", brown:"#a52a2a", lime:"#00ff00", navy:"#000080", teal:"#008080", olive:"#808000", maroon:"#800000", silver:"#c0c0c0", aqua:"#00ffff", fuchsia:"#ff00ff" };
+      return named[s] || value;
+    }
+
     function readPaint(el) {
-      let fill = inheritedPaint(el, "fill");
-      let stroke = inheritedPaint(el, "stroke");
+      let fill = resolveColor(inheritedPaint(el, "fill"));
+      let stroke = resolveColor(inheritedPaint(el, "stroke"));
       if (fill == null) fill = "#000000";
       if (stroke == null) stroke = "none";
       const fillUrl = String(fill).match(/url\(\s*#([^)]+)\)/);
       if (fillUrl) {
         const grad = xmlById(el.ownerDocument, fillUrl[1]);
         const stop = grad && grad.querySelector("stop");
-        fill = stop ? (specifiedPaint(stop, "stop-color") || "#000000") : "#000000";
+        fill = stop ? resolveColor(specifiedPaint(stop, "stop-color") || "#000000") : "#000000";
       }
       const strokeUrl = String(stroke).match(/url\(\s*#([^)]+)\)/);
       if (strokeUrl) stroke = "#000000";
