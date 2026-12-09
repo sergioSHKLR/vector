@@ -3,7 +3,7 @@
   "use strict";
 
   const KEY = "folio.v1";
-  const VERSION = "1.22";
+  const VERSION = "1.23";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -4408,7 +4408,7 @@
     }
 
     function readPaint(el) {
-      let fill = resolveColor(inheritedPaint(el, "fill"));
+      let fill = resolveColor(inheritedPaint(el, "fill")); if (fill == null || fill === "none") { const g = el.closest("g"); if (g) fill = resolveColor(g.getAttribute("fill")) || fill; }
       let stroke = resolveColor(inheritedPaint(el, "stroke"));
       if (fill == null) fill = "#000000";
       if (stroke == null) stroke = "none";
@@ -4527,15 +4527,25 @@
           if (!rings.length) continue;
           const closed = rings.filter((ring) => ring.closed && ring.anchors.length >= 2);
           const open = rings.filter((ring) => !ring.closed && ring.anchors.length >= 2);
-          if (closed.length) {
+          // Treat rings that nearly return to start as closed (common in text outlines without explicit Z)
+          const nearlyClosed = rings.filter((ring) => {
+            if (ring.closed) return false;
+            if (ring.anchors.length < 3) return false;
+            const a = ring.anchors[0];
+            const b = ring.anchors[ring.anchors.length - 1];
+            return Math.hypot(a.x - b.x, a.y - b.y) < 1.5;
+          });
+          const allClosed = closed.concat(nearlyClosed);
+          const stillOpen = open.filter((ring) => !nearlyClosed.includes(ring));
+          if (allClosed.length) {
             shape.type = "path";
-            shape.rings = closed.map((ring) => mapAnchors(ring.anchors, m));
+            shape.rings = allClosed.map((ring) => mapAnchors(ring.anchors, m));
             shape.closed = true;
             shape.fillRule = paint.fillRule === "evenodd" ? "evenodd" : "nonzero";
             next.shapes.push(shape);
           }
-          open.forEach((ring, idx) => {
-            const path = closed.length || idx ? { ...shape, id: "s" + next.nextId++ } : shape;
+          stillOpen.forEach((ring, idx) => {
+            const path = allClosed.length || idx ? { ...shape, id: "s" + next.nextId++ } : shape;
             path.type = "path";
             path.rings = [mapAnchors(ring.anchors, m)];
             path.closed = false;
