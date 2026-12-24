@@ -4,7 +4,7 @@
 
   const KEY = "vector.v1";
   const LEGACY_KEY = "folio.v1"; // pre-rename autosave key, migrated on first load
-  const VERSION = "1.27";
+  const VERSION = "1.28";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -325,6 +325,7 @@
     file: icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15h6"/>'),
     folder: icon('<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.81-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>'),
     download: icon('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>'),
+    save: icon('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>'),
     copy: icon('<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
     trash: icon('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>'),
     all: icon('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>'),
@@ -1190,9 +1191,11 @@
                   ${mb('id="btn-open"', "folder", "Open")}
                   ${mb('id="btn-import-svgs"', "folder", "Import SVGs")}
                   <div class="menu-sep"></div>
+                  ${mb('id="btn-save"', "save", "Save")}
+                  ${mb('id="btn-save-as"', "save", "Save As…")}
+                  <div class="menu-sep"></div>
                   ${mb('data-cmd="png"', "image", "Import image")}
-                  ${mb('id="btn-svg"', "download", "Download as SVG")}
-                  ${mb('id="btn-png-export"', "download", "Download as PNG (300 DPI)")}
+                  ${mb('id="btn-png-export"', "download", "Download as PNG")}
                   ${mb('id="btn-json"', "download", "Download as JSON")}
                 </div>
               </div>
@@ -4068,22 +4071,75 @@
       setStatus("Saved " + filename);
     }
 
-    async function saveSVG() {
-      const text = exportSVG();
-      const filename = (doc.name || "gdrew") + ".svg";
+    // Save writes the SVG straight back to the file this document was opened from
+    // (or last saved to). Save As always asks where to write, then adopts that file.
+    async function ensureWritePermission(handle) {
+      if (!handle || typeof handle.queryPermission !== "function") return true;
+      const opts = { mode: "readwrite" };
       try {
-        if (!root.showSaveFilePicker) throw new Error("no-fs");
-        if (!svgHandle) {
-          svgHandle = await root.showSaveFilePicker({
-            suggestedName: filename,
-            types: [{ description: "SVG", accept: { "image/svg+xml": [".svg"] } }],
-          });
+        if ((await handle.queryPermission(opts)) === "granted") return true;
+        if (typeof handle.requestPermission !== "function") return true;
+        return (await handle.requestPermission(opts)) === "granted";
+      } catch (err) {
+        return true; // permission API unavailable: let createWritable decide
+      }
+    }
+
+    function svgFileName() {
+      return (doc.name || "gdrew") + ".svg";
+    }
+
+    async function saveSVG() {
+      if (!svgHandle) return saveSVGAs();
+      const text = exportSVG();
+      const filename = svgHandle.name || svgFileName();
+      try {
+        if (!(await ensureWritePermission(svgHandle))) {
+          setStatus("Could not save " + filename + " — write permission was not granted");
+          return;
         }
         await writeHandle(svgHandle, text, filename, "image/svg+xml");
       } catch (err) {
         if (err && err.name === "AbortError") return;
+        setStatus("Could not save " + filename + ": " + (err && err.message ? err.message : err) + " — try Save As");
+      }
+    }
+
+    async function saveSVGAs() {
+      const text = exportSVG();
+      const filename = svgFileName();
+      if (!root.showSaveFilePicker) {
         download(text, filename, "image/svg+xml");
-        setStatus("Downloaded SVG — the file picker is not available here");
+        setStatus("Downloaded " + filename + " — the file picker is not available here");
+        return;
+      }
+      let handle;
+      try {
+        handle = await root.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: "SVG", accept: { "image/svg+xml": [".svg"] } }],
+        });
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        download(text, filename, "image/svg+xml");
+        setStatus("Downloaded " + filename + " — the file picker is not available here");
+        return;
+      }
+      const savedName = handle.name || filename;
+      try {
+        if (!(await ensureWritePermission(handle))) {
+          setStatus("Could not save " + savedName + " — write permission was not granted");
+          return;
+        }
+        await writeHandle(handle, text, savedName, "image/svg+xml");
+        svgHandle = handle;
+        if (handle.name) {
+          doc.name = handle.name.replace(/\.svg$/i, "").slice(0, 80) || doc.name;
+          syncInspector();
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        setStatus("Could not save " + savedName + ": " + (err && err.message ? err.message : err));
       }
     }
 
@@ -5415,8 +5471,13 @@
             }],
           });
           const file = await handle.getFile();
-          if (/\.json$/i.test(file.name)) jsonHandle = handle;
-          else svgHandle = handle;
+          if (/\.json$/i.test(file.name)) {
+            jsonHandle = handle;
+            svgHandle = null; // a JSON project has no SVG file to overwrite
+          } else {
+            svgHandle = handle;
+            jsonHandle = null;
+          }
           await loadText(await file.text(), file.name);
           return;
         }
@@ -6128,7 +6189,7 @@
       }
       if (meta && key === "s") {
         e.preventDefault();
-        if (e.shiftKey) saveJSON();
+        if (e.shiftKey) saveSVGAs();
         else saveSVG();
         return;
       }
@@ -6559,8 +6620,8 @@
       ["File", [
         ["New", "Ctrl N"],
         ["Open", "Ctrl O"],
-        ["Download SVG", "Ctrl S"],
-        ["Download JSON", "Ctrl Shift S"],
+        ["Save", "Ctrl S"],
+        ["Save As", "Ctrl Shift S"],
         ["Undo", "Ctrl Z"],
         ["Redo", "Ctrl Shift Z"],
         ["Redo again", "Ctrl Y"],
@@ -6757,7 +6818,8 @@
       else if (id === "btn-open") openFile();
       else if (id === "btn-import-svgs") importMultipleSvgs();
       else if (id === "btn-png") importPng();
-      else if (id === "btn-svg") saveSVG();
+      else if (id === "btn-save") saveSVG();
+      else if (id === "btn-save-as") saveSVGAs();
       else if (id === "btn-json") saveJSON();
       else if (id === "snap-toggle") {
         const before = JSON.stringify(doc);
@@ -6825,7 +6887,10 @@
       e.target.value = "";
       if (!file) return;
       try {
-        loadText(await file.text(), file.name);
+        // Opened without a file handle (picker fallback / input): nothing to overwrite.
+        svgHandle = null;
+        if (/\.json$/i.test(file.name)) jsonHandle = null;
+        await loadText(await file.text(), file.name);
       } catch (err) {
         setStatus(err && err.message ? err.message : "Could not open that file");
       }
