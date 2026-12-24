@@ -4,7 +4,7 @@
 
   const KEY = "vector.v1";
   const LEGACY_KEY = "folio.v1"; // pre-rename autosave key, migrated on first load
-  const VERSION = "1.28";
+  const VERSION = "1.29";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -4819,10 +4819,13 @@
             shape.rings = allClosed.map((ring) => mapAnchors(ring.anchors, m));
             shape.closed = true;
             shape.fillRule = paint.fillRule === "evenodd" ? "evenodd" : "nonzero";
-            // Skip huge covering shapes that would paint the whole canvas black
-            const bb = bounds(shape.rings.flatMap(r => r));
-            const covers = bb.maxX - bb.minX > next.width * 0.9 && bb.maxY - bb.minY > next.height * 0.9;
-            if (!covers) next.shapes.push(shape);
+            // Skip only a plain solid black full-canvas rectangle background.
+            // Large artwork (patch backings, shields, hexagons, etc.) must always import.
+            const blackRect = shape.rings.length === 1 && shape.fill === "#000000" ? axisRect(shape.rings[0]) : null;
+            const blackBackdrop = !!blackRect && filled && shape.opacity > 0.9
+              && blackRect.x <= next.width * 0.01 && blackRect.y <= next.height * 0.01
+              && blackRect.x + blackRect.w >= next.width * 0.99 && blackRect.y + blackRect.h >= next.height * 0.99;
+            if (!blackBackdrop) next.shapes.push(shape);
           }
           stillOpen.forEach((ring, idx) => {
             const path = allClosed.length || idx ? { ...shape, id: "s" + next.nextId++ } : shape;
