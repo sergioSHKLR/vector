@@ -1,5 +1,5 @@
-/* Folio geometry — polygon boolean and bezier sampling.
-   No dependencies. Exposes globalThis.FolioGeom. */
+/* VECTOR geometry — polygon boolean and bezier sampling.
+   No dependencies. Exposes globalThis.VectorGeom. */
 (function (root) {
   "use strict";
 
@@ -313,7 +313,7 @@
     return pts;
   }
 
-  root.FolioGeom = {
+  root.VectorGeom = {
     polygonBoolean,
     signedArea,
     pointInPoly,

@@ -2,8 +2,9 @@
 (function (root) {
   "use strict";
 
-  const KEY = "folio.v1";
-  const VERSION = "1.26";
+  const KEY = "vector.v1";
+  const LEGACY_KEY = "folio.v1"; // pre-rename autosave key, migrated on first load
+  const VERSION = "1.27";
   const NARROW = "Oswald, Impact, 'Arial Narrow', sans-serif";
   const REGULAR = "Arial, Helvetica, sans-serif";
   const WIDE = "Nunito, Verdana, sans-serif";
@@ -663,6 +664,8 @@
     if (given && raw.type !== "image") base.name = given;
     if (raw.flipH === true) base.flipH = true;
     if (raw.flipV === true) base.flipV = true;
+    const keptClips = Array.isArray(raw.clips) ? raw.clips.filter((c) => c && typeof c.d === "string" && c.d.length < 2000000).map((c) => ({ d: c.d, rule: c.rule === "evenodd" ? "evenodd" : "nonzero" })) : null;
+    if (keptClips && keptClips.length && raw.type !== "group") base.clips = keptClips;
     if (raw.type === "rect" || raw.type === "ellipse" || raw.type === "image") {
       base.w = Math.max(1, num(raw.w, 40));
       base.h = Math.max(1, num(raw.h, 40));
@@ -1045,10 +1048,10 @@
   }
 
   function mount(host) {
-    if (!host || host.__folioApi) return;
+    if (!host || host.__vectorApi) return;
     ensureFonts();
     selfCheck();
-    const Geom = root.FolioGeom;
+    const Geom = root.VectorGeom;
     if (!Geom) throw new Error("Geometry module did not load");
 
     let doc = loadInitial();
@@ -1095,7 +1098,7 @@
 
     host.innerHTML = "";
     const shell = document.createElement("div");
-    shell.className = "folio" + (inspectorOpen ? " open-inspector" : "");
+    shell.className = "vector" + (inspectorOpen ? " open-inspector" : "");
     shell.innerHTML = markup();
     host.appendChild(shell);
     let theme = "system";
@@ -1129,14 +1132,14 @@
       }
     });
 
-    const stage = shell.querySelector("#folio-stage");
-    const svg = shell.querySelector("#folio-svg");
-    const cam = shell.querySelector("#folio-cam");
-    const paper = shell.querySelector("#folio-paper");
-    const gridFill = shell.querySelector("#folio-gridfill");
-    const pattern = shell.querySelector("#folio-grid");
-    const shapesEl = shell.querySelector("#folio-shapes");
-    const overlayEl = shell.querySelector("#folio-overlay");
+    const stage = shell.querySelector("#vector-stage");
+    const svg = shell.querySelector("#vector-svg");
+    const cam = shell.querySelector("#vector-cam");
+    const paper = shell.querySelector("#vector-paper");
+    const gridFill = shell.querySelector("#vector-gridfill");
+    const pattern = shell.querySelector("#vector-grid");
+    const shapesEl = shell.querySelector("#vector-shapes");
+    const overlayEl = shell.querySelector("#vector-overlay");
     stage.tabIndex = 0;
 
     function $(id) {
@@ -1145,7 +1148,12 @@
 
     function loadInitial() {
       try {
-        const raw = localStorage.getItem(KEY);
+        let raw = localStorage.getItem(KEY);
+        if (!raw) {
+          // Migrate a draft saved by an older build under the legacy key.
+          raw = localStorage.getItem(LEGACY_KEY);
+          if (raw) { try { localStorage.setItem(KEY, raw); } catch (e) {} }
+        }
         if (!raw) return starter();
         const doc = normalize(JSON.parse(raw));
         if (doc.name === "Folio") doc.name = "VECTOR";
@@ -1442,22 +1450,22 @@
           </div>
         </div>
         <div class="workspace">
-          <div class="stage" id="folio-stage">
+          <div class="stage" id="vector-stage">
             <div class="ruler-corner" id="ruler-corner">px</div>
             <canvas class="ruler" id="ruler-x"></canvas>
             <canvas class="ruler" id="ruler-y"></canvas>
-            <svg id="folio-svg" xmlns="http://www.w3.org/2000/svg">
+            <svg id="vector-svg" xmlns="http://www.w3.org/2000/svg">
               <defs>
-                <filter id="folio-shadow" x="-15%" y="-15%" width="130%" height="130%">
+                <filter id="vector-shadow" x="-15%" y="-15%" width="130%" height="130%">
                   <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.4"/>
                 </filter>
-                <pattern id="folio-grid" patternUnits="userSpaceOnUse" width="10" height="10"></pattern>
+                <pattern id="vector-grid" patternUnits="userSpaceOnUse" width="10" height="10"></pattern>
               </defs>
-              <g id="folio-cam">
-                <rect id="folio-paper" filter="url(#folio-shadow)"/>
-                <rect id="folio-gridfill"/>
-                <g id="folio-shapes"></g>
-                <g id="folio-overlay"></g>
+              <g id="vector-cam">
+                <rect id="vector-paper" filter="url(#vector-shadow)"/>
+                <rect id="vector-gridfill"/>
+                <g id="vector-shapes"></g>
+                <g id="vector-overlay"></g>
               </g>
             </svg>
           </div>
@@ -1529,9 +1537,9 @@
           </aside>
         </div>
         <footer class="statusbar">
-          <span id="folio-tool-label">Select</span>
-          <span id="folio-status" role="status"></span>
-          <span id="folio-coords"></span>
+          <span id="vector-tool-label">Select</span>
+          <span id="vector-status" role="status"></span>
+          <span id="vector-coords"></span>
           <span class="spacer"></span>
         </footer>
         <input id="file-open" type="file" accept=".svg,.json,image/svg+xml,application/json" hidden />
@@ -1607,7 +1615,7 @@
     }
 
     function setStatus(text) {
-      const el = $("folio-status");
+      const el = $("vector-status");
       if (el) el.textContent = text;
     }
 
@@ -1675,7 +1683,7 @@
       gridFill.setAttribute("y", "0");
       gridFill.setAttribute("width", String(doc.width));
       gridFill.setAttribute("height", String(doc.height));
-      gridFill.setAttribute("fill", doc.showGrid ? "url(#folio-grid)" : "none");
+      gridFill.setAttribute("fill", doc.showGrid ? "url(#vector-grid)" : "none");
       paper.setAttribute("x", "0");
       paper.setAttribute("y", "0");
       paper.setAttribute("width", String(doc.width));
@@ -1743,6 +1751,7 @@
         body += `<image href="${xml(imageHref(s))}" width="${n(s.w)}" height="${n(s.h)}" preserveAspectRatio="none" opacity="${n(s.opacity == null ? 1 : s.opacity)}"/>`;
       }
       if (s.type === "path" || s.type === "ellipse" || s.type === "rect") body += attachedText(s);
+      body = clipWrap(s, body);
       const attr = nested ? "" : ` data-shape="${s.id}"`;
       return `<g${attr} transform="${xf}">${body}</g>`;
     }
@@ -1950,7 +1959,7 @@
       releaseImageBlobs();
       const zl = $("zoom-label");
       if (zl) zl.textContent = Math.round(zoom * 100) + "%";
-      host.__folio = { getDoc: () => doc, getTool: () => tool, getSelected: () => selected.slice() };
+      host.__vector = { getDoc: () => doc, getTool: () => tool, getSelected: () => selected.slice() };
       drawRulers();
     }
 
@@ -2106,7 +2115,7 @@
       shell.querySelectorAll("[data-tool]").forEach((btn) => {
         btn.setAttribute("aria-pressed", String(btn.dataset.tool === tool));
       });
-      const lab = $("folio-tool-label");
+      const lab = $("vector-tool-label");
       if (lab) lab.textContent = labels[tool] || tool;
       stage.style.cursor = spaceDown || tool === "hand" ? (drag && drag.mode === "pan" ? "grabbing" : "grab") : tool === "select" || tool === "nodes" ? "default" : "crosshair";
     }
@@ -2602,6 +2611,7 @@
       const sy = newH / size.h;
       if (Math.abs(sx - 1) < 1e-4 && Math.abs(sy - 1) < 1e-4) return;
       if (s.type === "rect" || s.type === "ellipse" || s.type === "image") {
+        scaleClips(s, sx, sy, 0, 0);
         s.w = newW;
         s.h = newH;
         return;
@@ -2612,6 +2622,7 @@
       }
       if (s.type === "line") {
         const b = localBBox(s);
+        scaleClips(s, sx, sy, b.minX, b.minY);
         s.x1 = b.minX + (s.x1 - b.minX) * sx;
         s.x2 = b.minX + (s.x2 - b.minX) * sx;
         s.y1 = b.minY + (s.y1 - b.minY) * sy;
@@ -2620,6 +2631,7 @@
       }
       if (s.type === "path") {
         const b = localBBox(s);
+        scaleClips(s, sx, sy, b.minX, b.minY);
         for (const ring of s.rings || []) {
           for (const a of ring) {
             a.x = b.minX + (a.x - b.minX) * sx;
@@ -4037,7 +4049,7 @@
         exporting = false;
       }
       const json = JSON.stringify(doc).replace(/]]>/g, "]]\\u003e");
-      return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${n(doc.width)}" height="${n(doc.height)}" viewBox="0 0 ${n(doc.width)} ${n(doc.height)}">\n<metadata id="folio-doc"><![CDATA[${json}]]></metadata>\n<rect width="100%" height="100%" fill="${xml(doc.background)}"/>\n${body}\n</svg>\n`;
+      return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${n(doc.width)}" height="${n(doc.height)}" viewBox="0 0 ${n(doc.width)} ${n(doc.height)}">\n<metadata id="vector-doc"><![CDATA[${json}]]></metadata>\n<rect width="100%" height="100%" fill="${xml(doc.background)}"/>\n${body}\n</svg>\n`;
     }
 
     function download(text, filename, mime) {
@@ -4264,6 +4276,204 @@
       return m;
     }
 
+    function invertMatrix(m) {
+      const det = m[0] * m[3] - m[1] * m[2];
+      if (!det || !Number.isFinite(det)) return [1, 0, 0, 1, 0, 0];
+      const a = m[3] / det;
+      const b = -m[1] / det;
+      const c = -m[2] / det;
+      const d = m[0] / det;
+      return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])];
+    }
+
+    // ---- clipPath support on import -------------------------------------
+    // VECTOR has no clip object in its document model, so each imported shape
+    // keeps its clip region(s) as path data in the shape's own local coordinates
+    // (shape.clips). Rendering and SVG/PNG export wrap the shape in native
+    // <clipPath>s, so clipping stays exact (curves, strokes, lines).
+    function clipRefOf(node) {
+      const raw = specifiedPaint(node, "clip-path") || "";
+      const match = raw.match(/url\(\s*["']?#([^"')\s]+)["']?\s*\)/);
+      return match ? match[1] : null;
+    }
+
+    function elementBBoxUser(el) {
+      try {
+        const b = el.getBBox();
+        if (b && (b.width > 0 || b.height > 0)) return b;
+      } catch (err) { /* not rendered */ }
+      return null;
+    }
+
+    function primitiveAnchors(node) {
+      const tag = node.localName;
+      if (tag === "path") return parsePathD(node.getAttribute("d") || "").map((r) => r.anchors);
+      if (tag === "rect") {
+        const x = num(node.getAttribute("x"), 0), y = num(node.getAttribute("y"), 0);
+        const w = num(node.getAttribute("width"), 0), h = num(node.getAttribute("height"), 0);
+        if (w <= 0 || h <= 0) return [];
+        return [[makeAnchor(x, y), makeAnchor(x + w, y), makeAnchor(x + w, y + h), makeAnchor(x, y + h)]];
+      }
+      if (tag === "circle" || tag === "ellipse") {
+        const cx = num(node.getAttribute("cx"), 0), cy = num(node.getAttribute("cy"), 0);
+        const rx = tag === "circle" ? num(node.getAttribute("r"), 0) : num(node.getAttribute("rx"), 0);
+        const ry = tag === "circle" ? rx : num(node.getAttribute("ry"), 0);
+        if (rx <= 0 || ry <= 0) return [];
+        const k = 0.5522847498307936;
+        const a = [makeAnchor(cx + rx, cy), makeAnchor(cx, cy + ry), makeAnchor(cx - rx, cy), makeAnchor(cx, cy - ry)];
+        a[0].inY = -k * ry; a[0].outY = k * ry;
+        a[1].inX = k * rx; a[1].outX = -k * rx;
+        a[2].inY = k * ry; a[2].outY = -k * ry;
+        a[3].inX = -k * rx; a[3].outX = k * rx;
+        return [a];
+      }
+      if (tag === "polygon" || tag === "polyline") {
+        const nums = (node.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
+        const anchors = [];
+        for (let i = 0; i + 1 < nums.length; i += 2) anchors.push(makeAnchor(nums[i], nums[i + 1]));
+        return anchors.length >= 3 ? [anchors] : [];
+      }
+      return [];
+    }
+
+    // Geometry of one <clipPath>, in the referencing element's user space.
+    function clipGeometry(cp, refEl) {
+      let unit = [1, 0, 0, 1, 0, 0];
+      if ((cp.getAttribute("clipPathUnits") || "userSpaceOnUse") === "objectBoundingBox") {
+        const b = elementBBoxUser(refEl);
+        if (!b) return null;
+        unit = [b.width, 0, 0, b.height, b.x, b.y];
+      }
+      const cpT = cp.getAttribute("transform");
+      if (cpT) unit = multiplyMatrix(unit, parseTransform(cpT));
+      const rings = [];
+      let rule = "nonzero";
+      const kids = [];
+      for (const child of cp.children) {
+        if (child.localName === "use") {
+          const href = child.getAttribute("href") || child.getAttribute("xlink:href") || "";
+          const target = href.startsWith("#") ? xmlById(cp.ownerDocument, href.slice(1)) : null;
+          if (target) kids.push([target, child]);
+        } else if (child.localName === "g") {
+          for (const g of child.querySelectorAll("path,rect,circle,ellipse,polygon,polyline")) kids.push([g, g]);
+          const t = child.getAttribute("transform");
+          if (t) kids._g = true;
+        } else kids.push([child, child]);
+      }
+      for (const [node, holder] of kids) {
+        let m = unit;
+        const chain = [];
+        for (let n = holder; n && n !== cp; n = n.parentElement) chain.push(n);
+        for (let i = chain.length - 1; i >= 0; i--) {
+          const t = chain[i].getAttribute("transform");
+          if (t) m = multiplyMatrix(m, parseTransform(t));
+        }
+        if (node !== holder) {
+          const t = node.getAttribute("transform");
+          if (t) m = multiplyMatrix(m, parseTransform(t));
+          const ux = num(holder.getAttribute("x"), 0), uy = num(holder.getAttribute("y"), 0);
+          if (ux || uy) m = multiplyMatrix(m, [1, 0, 0, 1, ux, uy]);
+        }
+        const cr = specifiedPaint(node, "clip-rule") || specifiedPaint(cp, "clip-rule");
+        if (cr === "evenodd") rule = "evenodd";
+        for (const anchors of primitiveAnchors(node)) rings.push({ anchors: mapAnchors(anchors, m) });
+      }
+      return rings.length ? { rings: rings, rule: rule } : null;
+    }
+
+    // All clips that apply to el (its own and its ancestors').
+    function clipsForElement(el) {
+      const refs = [];
+      for (let node = el; node && node.localName !== "svg"; node = node.parentElement) {
+        const id = clipRefOf(node);
+        if (!id) continue;
+        const cp = xmlById(el.ownerDocument, id);
+        if (!cp || cp.localName !== "clipPath") continue;
+        refs.push({ node: node, cp: cp });
+      }
+      if (!refs.length) return null;
+      const out = [];
+      for (const ref of refs) {
+        const geo = clipGeometry(ref.cp, ref.node);
+        if (!geo) continue;
+        // clip coords -> referencing node user space; later mapped into the shape's local space
+        out.push({ node: ref.node, rings: geo.rings, rule: geo.rule });
+      }
+      return out.length ? out : null;
+    }
+
+    // Maps a shape's local coordinates (as drawn inside its transform group) to the page.
+    function shapeLocalMatrix(s) {
+      const c = localCenter(s);
+      let m = [1, 0, 0, 1, s.x || 0, s.y || 0];
+      const rot = s.rotation || 0;
+      if (rot) m = multiplyMatrix(m, parseTransform("rotate(" + rot + " " + c.x + " " + c.y + ")"));
+      if (s.flipH || s.flipV) {
+        m = multiplyMatrix(m, [1, 0, 0, 1, c.x, c.y]);
+        m = multiplyMatrix(m, [s.flipH ? -1 : 1, 0, 0, s.flipV ? -1 : 1, 0, 0]);
+        m = multiplyMatrix(m, [1, 0, 0, 1, -c.x, -c.y]);
+      }
+      return m;
+    }
+
+    function attachClips(shape, el, vx, vy) {
+      if (!shape || shape.clips) return;
+      const clips = clipsForElement(el);
+      if (!clips) return;
+      const toLocal = invertMatrix(shapeLocalMatrix(shape));
+      const page = [1, 0, 0, 1, -(vx || 0), -(vy || 0)];
+      shape.clips = clips.map((c) => {
+        // clip space (referencing node's user space) -> viewport -> page -> shape local
+        const m = multiplyMatrix(toLocal, multiplyMatrix(page, matrixOf(c.node, 0, 0)));
+        return { d: c.rings.map((r) => anchorsToD(mapAnchors(r.anchors, m), true)).join(" "), rule: c.rule };
+      });
+    }
+
+    function mapClipD(d, fn) {
+      return parsePathD(d).map((r) => anchorsToD(r.anchors.map(fn), true)).join(" ");
+    }
+
+    function translateClips(shape, dx, dy) {
+      if (!shape || !shape.clips) return;
+      for (const c of shape.clips) c.d = mapClipD(c.d, (a) => ({ ...a, x: a.x + dx, y: a.y + dy }));
+    }
+
+    function scaleClips(shape, sx, sy, fx, fy) {
+      if (!shape || !shape.clips) return;
+      for (const c of shape.clips) {
+        c.d = mapClipD(c.d, (a) => ({
+          ...a,
+          x: fx + (a.x - fx) * sx,
+          y: fy + (a.y - fy) * sy,
+          inX: a.inX * sx, inY: a.inY * sy, outX: a.outX * sx, outY: a.outY * sy,
+        }));
+      }
+    }
+
+    function sanitizeClips(raw) {
+      if (!Array.isArray(raw)) return null;
+      const out = [];
+      for (const c of raw) {
+        if (c && typeof c.d === "string" && c.d.length < 2000000) out.push({ d: c.d, rule: c.rule === "evenodd" ? "evenodd" : "nonzero" });
+      }
+      return out.length ? out : null;
+    }
+
+    let clipSeq = 0;
+    function clipWrap(s, body) {
+      if (!s.clips || !s.clips.length) return body;
+      let defs = "";
+      let open = "";
+      let close = "";
+      for (const c of s.clips) {
+        const id = "vector-clip-" + String(s.id).replace(/[^\w-]/g, "") + "-" + (++clipSeq);
+        defs += '<clipPath id="' + id + '" clipPathUnits="userSpaceOnUse"><path d="' + xml(c.d) + '" clip-rule="' + (c.rule === "evenodd" ? "evenodd" : "nonzero") + '"/></clipPath>';
+        open += '<g clip-path="url(#' + id + ')">';
+        close = "</g>" + close;
+      }
+      return "<defs>" + defs + "</defs>" + open + body + close;
+    }
+
     function applyMatrix(m, x, y) {
       return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
     }
@@ -4279,10 +4489,13 @@
         if (node.localName === "svg") break;
       }
       let m = [1, 0, 0, 1, 0, 0];
-      // Apply from outermost (svg) to innermost so parent transforms affect children
+      // Apply from outermost (svg) to innermost: m = outermost * ... * innermost,
+      // so a point is mapped by its own transform first and then by each ancestor.
+      // (Multiplying the other way applies ancestor translations before a child's
+      // rotation, which scattered rotated elements on import.)
       for (let i = chain.length - 1; i >= 0; i--) {
         const text = chain[i].getAttribute && chain[i].getAttribute("transform");
-        if (text) m = multiplyMatrix(parseTransform(text), m);
+        if (text) m = multiplyMatrix(m, parseTransform(text));
       }
       if (vx || vy) m = multiplyMatrix([1, 0, 0, 1, -vx, -vy], m);
       return m;
@@ -4472,6 +4685,7 @@
         const tag = el.localName;
         if (tag !== "image" && !filled && !stroked) continue;
         const m = matrixOf(el, vx, vy);
+        const firstNew = next.shapes.length;
         let shapeOpacity = paint.opacity;
         if (!filled && stroked) shapeOpacity *= paint.strokeOpacity;
         else shapeOpacity *= paint.fillOpacity;
@@ -4563,6 +4777,7 @@
             path.fillRule = "nonzero";
             next.shapes.push(path);
           });
+          for (let k = firstNew; k < next.shapes.length; k++) attachClips(next.shapes[k], el, vx, vy);
           continue;
         } else if (tag === "text") {
           const p = applyMatrix(m, num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0));
@@ -4611,6 +4826,7 @@
           shape.opacity = clamp(paint.opacity, 0, 1);
         } else continue;
         next.shapes.push(shape);
+        for (let k = firstNew; k < next.shapes.length; k++) attachClips(next.shapes[k], el, vx, vy);
       }
       return next;
     }
@@ -4623,7 +4839,7 @@
       else {
         const xmlDoc = new DOMParser().parseFromString(text, "image/svg+xml");
         if (xmlDoc.querySelector("parsererror")) throw new Error("That file is not valid SVG");
-        const meta = xmlDoc.querySelector("#folio-doc");
+        const meta = xmlDoc.querySelector("#vector-doc, #folio-doc");
         if (meta && meta.textContent.trim().startsWith("{")) next = JSON.parse(meta.textContent);
         else next = await importSvg(xmlDoc);
       }
@@ -5220,7 +5436,9 @@
         shape.y1 = (shape.y1 || 0) + dy;
         shape.x2 = (shape.x2 || 0) + dx;
         shape.y2 = (shape.y2 || 0) + dy;
+        translateClips(shape, dx, dy);
       } else if (shape.type === "path") {
+        translateClips(shape, dx, dy);
         for (const ring of shape.rings || []) {
           for (const a of ring) {
             a.x += dx;
@@ -5540,7 +5758,7 @@
 
     function onPointerMove(e) {
       const world = clientToWorld(e.clientX, e.clientY);
-      const coords = $("folio-coords");
+      const coords = $("vector-coords");
       if (coords) coords.textContent = formatLen(world.x) + ", " + formatLen(world.y);
       if (!drag) {
         if ((tool === "pen" || tool === "point") && pen) {
@@ -6776,27 +6994,27 @@ function destroy() {
       if (rulerRaf) cancelAnimationFrame(rulerRaf);
       for (const hit of imageBlobs.values()) URL.revokeObjectURL(hit.url);
       imageBlobs.clear();
-      host.__folio = null;
-      delete host.__folioApi;
+      host.__vector = null;
+      delete host.__vectorApi;
     }
 
-    host.__folioApi = { destroy: destroy };
+    host.__vectorApi = { destroy: destroy };
     publishTool();
     applyTheme();
     paint();
     syncInspector();
     fitSoon();
     setStatus("Drafts stay in this browser. Select two closed shapes, then Union or Subtract.");
-    root.__folioReady = true;
+    root.__vectorReady = true;
   }
 
   function unmount(host) {
     if (!host) return;
-    if (host.__folioApi) host.__folioApi.destroy();
+    if (host.__vectorApi) host.__vectorApi.destroy();
     host.innerHTML = "";
   }
 
-  root.Folio = { mount: mount, unmount: unmount };
+  root.Vector = { mount: mount, unmount: unmount };
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 

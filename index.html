@@ -34,18 +34,18 @@
 <!-- Oswald / Nunito are drawing typefaces offered in the editor (content), not UI fonts. -->
 <link id="vector-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Oswald:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="assets/styles.css">
-<link rel="stylesheet" href="folio/folio.css">
+<link rel="stylesheet" href="vector/vector.css">
 </head>
 <body>
-<main class="folio-mount" id="vector"><p class="folio-boot">VECTOR</p></main>
-<script src="folio/geom.js"></script>
-<script src="folio/folio.js?v=300dpi2"></script>
+<main class="vector-mount" id="vector"><p class="vector-boot">VECTOR</p></main>
+<script src="vector/geom.js"></script>
+<script src="vector/vector.js?v=300dpi2"></script>
 <script>
   (function () {
     var host = document.getElementById("vector");
     try {
       host.innerHTML = "";
-      window.Folio.mount(host);
+      window.Vector.mount(host);
     } catch (err) {
       host.textContent = (err && err.message) || "VECTOR failed to load";
     }

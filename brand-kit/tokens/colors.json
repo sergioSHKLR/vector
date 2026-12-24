@@ -7,7 +7,7 @@
    "plates": {
     "light": {
      "plate": "#e8eaed",
-     "source": "div#folio-stage background-color, light (sergioshklr.github.io/vector)",
+     "source": "div#vector-stage background-color, light (sergioshklr.github.io/vector)",
      "ink": "#111111",
      "muted": "#5c5d5e",
      "ink_contrast": 15.67,
